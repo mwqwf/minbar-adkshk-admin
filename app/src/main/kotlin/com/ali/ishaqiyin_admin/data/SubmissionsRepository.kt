@@ -57,7 +57,8 @@ data class LessonSubmission(
                 subcategoryId = row.optString("subcategory_id"),
                 subcategoryName = row.optString("subcategory_name"),
                 note = row.optString("note"),
-                audioUrl = row.optString("audio_url"),
+                audioUrl = com.ali.ishaqiyin_admin.core.AdminPrivateMedia.url(row.optString("audio_key"))
+                    ?: com.ali.ishaqiyin_admin.core.AdminPrivateMedia.url(row.optString("audio_url")).orEmpty(),
                 storagePath = row.optString("audio_key"),
                 fileName = row.optString("file_name"),
                 fileSize = row.optInt("file_size"),

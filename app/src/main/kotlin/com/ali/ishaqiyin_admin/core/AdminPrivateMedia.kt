@@ -1,0 +1,59 @@
+package com.ali.ishaqiyin_admin.core
+
+import com.ali.ishaqiyin_admin.data.AdminSession
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+
+internal object AdminPrivateMedia {
+    private val origin = MinbarAdminApi.BASE.toHttpUrl()
+    private const val RAW_PATH = "/admin/media/raw"
+    private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+
+    fun privateKey(value: String): Boolean {
+        val prefix = value.startsWith("support/") || value.startsWith("user/") ||
+            value.startsWith("originals/") || value.startsWith("images/lesson_transcripts/")
+        return prefix && value.none { it == '\\' || it.isISOControl() } &&
+            value.split('/').all { it.isNotEmpty() && it != "." && it != ".." }
+    }
+
+    /** ترسل النسخ القديمة المفتاح أو رابط /media، والجديدة قد ترسل رابط القراءة المصادقة. */
+    fun url(value: String): String? {
+        val key = if (privateKey(value)) value else {
+            val parsed = value.toHttpUrlOrNull() ?: return null
+            if (!sameOrigin(parsed) || parsed.fragment != null) return null
+            when {
+                parsed.encodedPath == RAW_PATH && parsed.querySize == 1 -> parsed.queryParameter("key")
+                parsed.pathSegments.firstOrNull() == "media" && parsed.query == null ->
+                    parsed.pathSegments.drop(1).joinToString("/")
+                else -> null
+            } ?: return null
+        }
+        if (!privateKey(key)) return null
+        return origin.newBuilder().encodedPath(RAW_PATH).addQueryParameter("key", key).build().toString()
+    }
+
+    private fun sameOrigin(url: HttpUrl) =
+        url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port &&
+            url.username.isEmpty() && url.password.isEmpty()
+
+    fun sessionHeader(address: String, account: String): String {
+        if (address != url(address) || account.isBlank() || AdminSession.accountKey() != account) {
+            throw IOException("تغيّر حساب الإشراف أو عنوان المرفق.")
+        }
+        // يستدعيه عميل الشبكة من خيط القراءة. لبعض المشرفين جلسة Firebase قائمة.
+        val authorization = runBlocking { MinbarAdminApi.bearer() }
+        if (AdminSession.accountKey() != account) throw IOException("تغيّر حساب الإشراف.")
+        return authorization
+    }
+
+    fun client(account: String): OkHttpClient = http.newBuilder().addInterceptor { chain ->
+        val request = chain.request()
+        if (request.method != "GET" && request.method != "HEAD") throw IOException("طلب قراءة غير صالح.")
+        val auth = sessionHeader(request.url.toString(), account)
+        chain.proceed(request.newBuilder().header("Authorization", auth).header("Cache-Control", "no-store").build())
+    }.build()
+}

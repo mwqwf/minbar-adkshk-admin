@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.ali.ishaqiyin_admin.core.MinbarAdminApi
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * 🔑 «جلسة منبر» (2026-09-12) — هوية اللوحة الدائمة بلا Firebase.
@@ -52,6 +54,14 @@ object AdminSession {
     val photoUrl: String get() = prefs.getString(KEY_PHOTO, "").orEmpty()
     val role: String get() = prefs.getString(KEY_ROLE, "").orEmpty()
     val isActive: Boolean get() = token != null && email.isNotBlank()
+
+    /** يُعزل المخزن المحلي للمرفقات بحسب صاحب الجلسة، دون وضع بريده في أسماء الملفات. */
+    internal fun accountKey(): String {
+        val account = AuthService.currentUser?.email.orEmpty().trim().lowercase()
+        if (account.isEmpty()) return ""
+        return MessageDigest.getInstance("SHA-256").digest(account.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     private fun save(token: String, email: String, role: String, name: String, photo: String) {
         prefs.edit()
@@ -101,37 +111,39 @@ object AdminSession {
         }
     }
 
-    /** يعتمد جلسةً أصدرها الخادم مقابل رمز ربط/دعوة (بلا Google). */
-    fun adopt(token: String, email: String, role: String, name: String = "") {
-        if (token.isBlank() || !email.contains("@")) return
-        save(token, email, role, name, "")
-        Log.i(TAG, "session adopted for ${email.substringBefore('@')}")
-    }
-
-    /**
-     * 🔗 استبدال رمز دخول (ثماني خانات، بلا حساسية لحالة الأحرف) بجلسة منبر —
-     * `POST /access/redeem` بلا Authorization. يعيد رسالة الخطأ العربيّة أو `null`
-     * عند النجاح (والبوّابة تعيد التحقق وحدها لأن `version` تغيّر).
-     */
-    suspend fun redeemCode(rawCode: String): String? {
+    /** يُستبدل رمز الدعوة أو الربط بعد إثبات حساب Google الذي مُنح الرمز. */
+    internal suspend fun redeemCode(
+        rawCode: String,
+        account: GoogleIdTokenCredential,
+        post: suspend (String, JSONObject, String) -> JSONObject = { path, payload, authorization ->
+            MinbarAdminApi.post(path, payload, bearerOverride = authorization)
+        },
+    ): String? {
         val code = rawCode.uppercase().filter { it.isLetterOrDigit() }
         if (code.length != 8) return "الرمز ثماني خانات."
         return try {
-            val res = MinbarAdminApi.post(
+            val res = post(
                 "/access/redeem",
                 JSONObject().put("code", code).put("device", deviceLabel()),
-                auth = false,
+                "Bearer ${account.idToken}",
             )
             val tok = res.optString("token")
             val who = res.optString("who")
             if (tok.isBlank() || !who.contains("@")) return "ردّ الخادم ناقص — أعد المحاولة."
-            adopt(tok, who, res.optString("role"))
+            if (!who.trim().equals(account.id.trim(), ignoreCase = true)) {
+                return "لا يطابق حساب Google الحساب المدعو."
+            }
+            save(
+                tok, who, res.optString("role"), account.displayName.orEmpty(),
+                account.profilePictureUri?.toString().orEmpty(),
+            )
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: MinbarAdminApi.ApiException) {
             when (e.code) {
-                400 -> "الرمز غير صالح أو منتهٍ."
+                400 -> "تحقّق من الرمز ومن اختيار حساب Google المدعو."
+                401 -> "أعِد تسجيل الدخول بحساب Google المدعو."
                 429 -> "محاولات كثيرة — انتظر عشر دقائق."
                 else -> e.message ?: "تعذّر الدخول بالرمز."
             }

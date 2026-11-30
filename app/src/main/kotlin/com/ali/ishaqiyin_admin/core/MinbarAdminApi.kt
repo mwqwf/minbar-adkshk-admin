@@ -28,7 +28,7 @@ object MinbarAdminApi {
     const val BASE = "https://minbar-api.mushafak.workers.dev"
 
     /** رابط قراءة عام لكائن وسيط (صور النصوص المشروحة) بمفتاحه في R2. */
-    fun mediaUrl(key: String): String = "$BASE/media/$key"
+    fun mediaUrl(key: String): String = AdminPrivateMedia.url(key) ?: "$BASE/media/$key"
 
     class ApiException(val code: Int, message: String) : IOException(message)
 
@@ -36,7 +36,7 @@ object MinbarAdminApi {
      * الهوية: «جلسة منبر» أولاً (رمز يصدره الخادم — بلا Firebase)، وإلا رمز
      * Firebase القائم للنسخ التي لم تنتقل بعد. انظر [com.ali.ishaqiyin_admin.data.AdminSession].
      */
-    private suspend fun bearer(): String {
+    internal suspend fun bearer(): String {
         com.ali.ishaqiyin_admin.data.AdminSession.token?.let { return "Bearer $it" }
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw ApiException(401, "انتهت جلسة الدخول. سجّل الخروج ثم ادخل بحساب Google مجدّداً.")
@@ -186,6 +186,7 @@ object MinbarAdminApi {
         val key = path.removePrefix(prefix)
         val slash = key.indexOf('/')
         if (slash < 0) return path
-        return prefix + key.substring(0, slash + 1) + android.net.Uri.encode(key.substring(slash + 1))
+        val route = if (AdminPrivateMedia.privateKey(key)) "/admin/private-upload/" else prefix
+        return route + key.substring(0, slash + 1) + android.net.Uri.encode(key.substring(slash + 1))
     }
 }

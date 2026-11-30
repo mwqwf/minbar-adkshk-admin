@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ali.ishaqiyin_admin.data.AdminSession
 import com.ali.ishaqiyin_admin.data.AuthService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,7 +59,7 @@ fun LoginScreen() {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    // 🔗 «لديّ رمز دخول»: حقل ثماني خانات يفتح عند الطلب — بلا Google.
+    // رمز الدعوة أو الربط يُرسل مع هوية الحساب المدعو.
     // rememberSaveable: التدوير كان يغلق حقل الرمز ويمسح ما كُتب فيه.
     var codeMode by rememberSaveable { mutableStateOf(false) }
     var code by rememberSaveable { mutableStateOf("") }
@@ -143,7 +142,7 @@ fun LoginScreen() {
                             loading = true
                             error = ""
                             scope.launch {
-                                val err = AdminSession.redeemCode(code)
+                                val err = AuthService.signInWithGoogle(context, accessCode = code)
                                 loading = false
                                 if (err != null) error = err
                             }
@@ -151,9 +150,9 @@ fun LoginScreen() {
                         enabled = !loading && code.length == 8,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) { Text("دخول بالرمز") }
+                    ) { Text("تأكيد بحساب Google") }
                     Text(
-                        "رمز دعوة من المالك أو رمز ربط من جهازك الآخر.",
+                        "أدخل رمز الدعوة أو ربط الجهاز ثم اختر حساب Google الذي مُنح الرمز.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
