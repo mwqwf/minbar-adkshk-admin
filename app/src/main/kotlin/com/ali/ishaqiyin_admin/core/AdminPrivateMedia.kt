@@ -36,6 +36,17 @@ internal object AdminPrivateMedia {
         return origin.newBuilder().encodedPath(RAW_PATH).addQueryParameter("key", key).build().toString()
     }
 
+    fun uploadPath(key: String): String {
+        val kind = key.substringBefore('/')
+        val name = key.substringAfter('/', "")
+        val route = when {
+            privateKey(key) && kind in setOf("originals", "support", "images") -> "private-upload"
+            kind == "serving" && name.matches(Regex("[0-9a-f]{64}\\.ogg")) -> "upload"
+            else -> throw IllegalArgumentException("مسار رفع المرفق غير صالح.")
+        }
+        return origin.newBuilder().addPathSegments("admin/$route/$kind").addPathSegment(name).build().encodedPath
+    }
+
     private fun sameOrigin(url: HttpUrl) =
         url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port &&
             url.username.isEmpty() && url.password.isEmpty()

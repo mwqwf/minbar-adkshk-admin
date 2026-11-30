@@ -43,6 +43,14 @@ class AdminPrivateMediaTest {
         assertNull(AdminPrivateMedia.url("support/../lesson"))
     }
 
+    @Test fun privateUploadsCannotFallBackToAnOlderPublicNamespace() {
+        assertEquals("/admin/private-upload/support/t%2Fvoice%20name.ogg", AdminPrivateMedia.uploadPath("support/t/voice name.ogg"))
+        assertTrue(AdminPrivateMedia.uploadPath("images/lesson_transcripts/l/page.jpg").startsWith("/admin/private-upload/images/"))
+        assertTrue(AdminPrivateMedia.uploadPath("originals/dev.ogg").startsWith("/admin/private-upload/originals/"))
+        assertTrue(AdminPrivateMedia.uploadPath("serving/" + "a".repeat(64) + ".ogg").startsWith("/admin/upload/serving/"))
+        assertThrows(IllegalArgumentException::class.java) { AdminPrivateMedia.uploadPath("support/../name") }
+    }
+
     @Test fun rawRangeAndHeadUseOnlyTheActiveAccount() {
         val raw = requireNotNull(AdminPrivateMedia.url("user/demo/submissions/lesson.ogg"))
         val client = AdminPrivateMedia.client(account).newBuilder().addInterceptor { chain ->

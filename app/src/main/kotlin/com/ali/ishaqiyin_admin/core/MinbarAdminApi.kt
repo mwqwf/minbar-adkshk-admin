@@ -80,6 +80,7 @@ object MinbarAdminApi {
         val connection = (URL(BASE + path).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
+            instanceFollowRedirects = false
             requestMethod = method
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Accept-Encoding", "gzip")
@@ -134,6 +135,7 @@ object MinbarAdminApi {
         val connection = (URL(BASE + encodeUploadPath(path)).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 120_000
+            instanceFollowRedirects = false
             requestMethod = "PUT"
             doOutput = true
             setFixedLengthStreamingMode(total)
@@ -182,11 +184,7 @@ object MinbarAdminApi {
      */
     private fun encodeUploadPath(path: String): String {
         val prefix = "/admin/upload/"
-        if (!path.startsWith(prefix)) return path
-        val key = path.removePrefix(prefix)
-        val slash = key.indexOf('/')
-        if (slash < 0) return path
-        val route = if (AdminPrivateMedia.privateKey(key)) "/admin/private-upload/" else prefix
-        return route + key.substring(0, slash + 1) + android.net.Uri.encode(key.substring(slash + 1))
+        require(path.startsWith(prefix)) { "مسار رفع غير صالح." }
+        return AdminPrivateMedia.uploadPath(path.removePrefix(prefix))
     }
 }
