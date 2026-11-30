@@ -34,7 +34,7 @@ import com.ali.ishaqiyin_admin.core.MinbarAdminApi
 
 /**
  * نتيجة صلاحية الدخول — مطابقة تماماً لتدفّق لوحة نبراس:
- * Google فقط، Owner Bypass فوري، ومشرف جديد يحتاج رمز اعتماد (needsOwnerCode).
+ * تُقرأ الصلاحية من الخادم بعد إثبات الهوية، ويحتاج المشرف الجديد إلى اعتماد المالك.
  */
 enum class AccessState { SignedOut, Owner, Supervisor, NeedsOwnerCode, Blocked }
 
@@ -53,7 +53,7 @@ data class OwnerCodeResult(
 /**
  * مصادقة المشرف — مطابقة لنمط لوحة نبراس: تسجيل دخول بـ Google حصراً
  * (لا بريد/كلمة مرور). الصلاحية تُحدَّد بعد الدخول:
- *   • المالك ([AppConfig.OWNER_EMAIL]) → Owner Bypass فوري بلا رمز.
+ *   • المالك → يقرّر الخادم دور المالك من الجلسة الموثقة.
  *   • مستخدم معتمَد مسبقاً في `dashboard_admins` → مشرف (ما لم يكن محظوراً).
  *   • مستخدم جديد → يحتاج رمز اعتماد يطلبه فيراه المالك حيّاً داخل تطبيقه
  *     (بديل البريد الإلكتروني في نبراس) ثم يُبلَّغ به المرشّح يدوياً.
@@ -144,7 +144,7 @@ object AuthService {
 
     // ─── تسجيل الدخول بـ Google (المطابق للوحة نبراس) ───────────────
     /** يعيد رسالة خطأ أو null عند النجاح/الإلغاء. */
-    suspend fun signInWithGoogle(context: Context): String? {
+    suspend fun signInWithGoogle(context: Context, accessCode: String? = null): String? {
         if (!AppConfig.googleSignInConfigured) {
             // ⚠️ كانت الرسالة تسرّب مصطلحاً تقنيّاً ومعرّف المشروع إلى شاشة
             // يراها المشرف — لا يفيده ولا يعرف ما يصنع به.
@@ -162,6 +162,7 @@ object AuthService {
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
                 val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                if (accessCode != null) return AdminSession.redeemCode(accessCode, googleCredential)
                 // جلسة منبر مباشرةً برمز Google (بلا Firebase) لمن هو في قائمة
                 // المشرفين؛ وإلا (حساب جديد يحتاج رمز اعتماد) يبقى مسار Firebase
                 // القائم حتى تُطفأ مكتبته في الإصدار التالي.
@@ -216,12 +217,7 @@ object AuthService {
     suspend fun resolveAccess(context: Context? = null): AccessState {
         if (context != null) runCatching { migrateToSessionSilently(context) }
         val user = currentUser ?: return AccessState.SignedOut
-        val email = user.email
-        if (email.isEmpty()) return AccessState.NeedsOwnerCode
-
-        // بريد المالك وحده يملك bypass — الصلاحية تُشتق من ثابت البريد نفسه فلا
-        // يُحجب المالك خلف شبكة ضعيفة. الخادم يبقى الحكم لأي كتابة لاحقة.
-        if (isOwnerEmail(email)) return AccessState.Owner
+        if (user.email.isEmpty()) return AccessState.NeedsOwnerCode
 
         // الدور من `minbar-api`: الخادم يتحقّق من رمز الجلسة بتوقيعه ويطابق البريد
         // بجدول المشرفين — لا Firestore ولا كاش يُقدَّم على حكم الخادم.

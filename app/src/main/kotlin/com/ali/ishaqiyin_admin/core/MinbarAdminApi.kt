@@ -28,7 +28,7 @@ object MinbarAdminApi {
     const val BASE = "https://minbar-api.mushafak.workers.dev"
 
     /** رابط قراءة عام لكائن وسيط (صور النصوص المشروحة) بمفتاحه في R2. */
-    fun mediaUrl(key: String): String = "$BASE/media/$key"
+    fun mediaUrl(key: String): String = AdminPrivateMedia.url(key) ?: "$BASE/media/$key"
 
     class ApiException(val code: Int, message: String) : IOException(message)
 
@@ -36,7 +36,7 @@ object MinbarAdminApi {
      * الهوية: «جلسة منبر» أولاً (رمز يصدره الخادم — بلا Firebase)، وإلا رمز
      * Firebase القائم للنسخ التي لم تنتقل بعد. انظر [com.ali.ishaqiyin_admin.data.AdminSession].
      */
-    private suspend fun bearer(): String {
+    internal suspend fun bearer(): String {
         com.ali.ishaqiyin_admin.data.AdminSession.token?.let { return "Bearer $it" }
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw ApiException(401, "انتهت جلسة الدخول. سجّل الخروج ثم ادخل بحساب Google مجدّداً.")
@@ -80,6 +80,7 @@ object MinbarAdminApi {
         val connection = (URL(BASE + path).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
+            instanceFollowRedirects = false
             requestMethod = method
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Accept-Encoding", "gzip")
@@ -106,6 +107,10 @@ object MinbarAdminApi {
     }
 
     suspend fun get(path: String, auth: Boolean = true): JSONObject = request(path, "GET", auth = auth)
+    suspend fun requirePrivateMedia() {
+        val version = get("/v1/media-capabilities", auth = false).optInt("privateMediaVersion")
+        if (version < 1) throw ApiException(503, "خدمة المرفقات الخاصة غير جاهزة.")
+    }
     suspend fun put(path: String, body: JSONObject): JSONObject = request(path, "PUT", body.toString())
     suspend fun post(
         path: String,
@@ -134,6 +139,7 @@ object MinbarAdminApi {
         val connection = (URL(BASE + encodeUploadPath(path)).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 120_000
+            instanceFollowRedirects = false
             requestMethod = "PUT"
             doOutput = true
             setFixedLengthStreamingMode(total)
@@ -182,10 +188,7 @@ object MinbarAdminApi {
      */
     private fun encodeUploadPath(path: String): String {
         val prefix = "/admin/upload/"
-        if (!path.startsWith(prefix)) return path
-        val key = path.removePrefix(prefix)
-        val slash = key.indexOf('/')
-        if (slash < 0) return path
-        return prefix + key.substring(0, slash + 1) + android.net.Uri.encode(key.substring(slash + 1))
+        require(path.startsWith(prefix)) { "مسار رفع غير صالح." }
+        return AdminPrivateMedia.uploadPath(path.removePrefix(prefix))
     }
 }
