@@ -170,6 +170,7 @@ object SubmissionsRepository {
         require(title.isNotEmpty() && categoryId.isNotEmpty() && subcategoryId.isNotEmpty()) {
             "العنوان والقسمان مطلوبان قبل الموافقة."
         }
+        MinbarAdminApi.requirePrivateMedia()
         MinbarAdminApi.post(
             "/admin/submissions/${s.id}/approve",
             JSONObject()

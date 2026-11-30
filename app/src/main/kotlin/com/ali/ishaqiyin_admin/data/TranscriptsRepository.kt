@@ -248,6 +248,7 @@ object TranscriptsRepository {
         keepImages: Boolean = true,
         refreshAfter: Boolean = true,
     ) {
+        if (keepImages && s.imagePaths.isNotEmpty()) MinbarAdminApi.requirePrivateMedia()
         val payload = org.json.JSONObject().put("keepImages", keepImages)
         if (editedText != null) payload.put("text", editedText.trim())
         if (editedBookTitle != null) payload.put("bookTitle", editedBookTitle.trim())
@@ -391,6 +392,7 @@ object TranscriptsRepository {
     ) {
         // ما كان محفوظاً قبل الكتابة — لحذف ما أُزيل من صوره بعدها.
         val before = runCatching { storedImagePaths(lessonId) }.getOrDefault(emptyList())
+        if (imagePaths.any(com.ali.ishaqiyin_admin.core.AdminPrivateMedia::privateKey)) MinbarAdminApi.requirePrivateMedia()
         val images = org.json.JSONArray()
         imagePaths.forEach { key ->
             images.put(org.json.JSONObject().put("path", key).put("url", MinbarAdminApi.mediaUrl(key)))

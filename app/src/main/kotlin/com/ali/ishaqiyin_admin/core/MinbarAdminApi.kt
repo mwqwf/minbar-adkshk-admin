@@ -107,6 +107,10 @@ object MinbarAdminApi {
     }
 
     suspend fun get(path: String, auth: Boolean = true): JSONObject = request(path, "GET", auth = auth)
+    suspend fun requirePrivateMedia() {
+        val version = get("/v1/media-capabilities", auth = false).optInt("privateMediaVersion")
+        if (version < 1) throw ApiException(503, "خدمة المرفقات الخاصة غير جاهزة.")
+    }
     suspend fun put(path: String, body: JSONObject): JSONObject = request(path, "PUT", body.toString())
     suspend fun post(
         path: String,
