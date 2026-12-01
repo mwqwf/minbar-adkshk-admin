@@ -73,97 +73,32 @@ fun LoginScreen() {
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Filled.AdminPanelSettings,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(72.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "لوحة إدارة منبر ادكصهك",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "سجّل الدخول بحساب Google. المالك يدخل مباشرة، " +
-                        "وأي حساب جديد يحتاج رمز اعتماد من المالك.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    lineHeight = 22.sp,
-                )
-                Spacer(Modifier.height(28.dp))
-                Button(
-                    onClick = {
-                        loading = true
-                        error = ""
-                        scope.launch {
-                            val err = AuthService.signInWithGoogle(context)
-                            loading = false
-                            if (err != null) error = err
-                        }
-                    },
-                    enabled = !loading,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) {
-                    if (loading) Spin(size = 18) else Icon(
-                        Icons.AutoMirrored.Filled.Login,
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(if (loading) "جارٍ الدخول..." else "تسجيل الدخول بـ Google")
-                }
-                Spacer(Modifier.height(8.dp))
-                if (!codeMode) {
-                    TextButton(onClick = { codeMode = true; error = "" }, enabled = !loading) {
-                        Text("لديّ رمز دخول")
+            AdminLoginForm(
+                loading = loading,
+                error = error,
+                codeMode = codeMode,
+                code = code,
+                onGoogleClick = {
+                    loading = true
+                    error = ""
+                    scope.launch {
+                        val err = AuthService.signInWithGoogle(context)
+                        loading = false
+                        if (err != null) error = err
                     }
-                } else {
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { raw ->
-                            code = raw.uppercase().filter { it.isLetterOrDigit() }.take(8)
-                        },
-                        label = { Text("رمز الدخول (٨ خانات)") },
-                        singleLine = true,
-                        enabled = !loading,
-                        textStyle = TextStyle(fontSize = 22.sp, letterSpacing = 4.sp, textAlign = TextAlign.Center),
-                        colors = adminFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            loading = true
-                            error = ""
-                            scope.launch {
-                                val err = AdminSession.redeemCode(code)
-                                loading = false
-                                if (err != null) error = err
-                            }
-                        },
-                        enabled = !loading && code.length == 8,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) { Text("دخول بالرمز") }
-                    Text(
-                        "رمز دعوة من المالك أو رمز ربط من جهازك الآخر.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                if (error.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    Text(error, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                }
-            }
+                },
+                onShowCode = { codeMode = true; error = "" },
+                onCodeChange = { code = it },
+                onRedeemClick = {
+                    loading = true
+                    error = ""
+                    scope.launch {
+                        val err = AdminSession.redeemCode(code)
+                        loading = false
+                        if (err != null) error = err
+                    }
+                },
+            )
         }
     }
 }
