@@ -26,14 +26,14 @@ object AccessDecision {
 
     /** نتيجة تحقّقٍ ناجحة: `NeedsOwnerCode` العابر لا يُسقط مشرفاً داخل اللوحة. */
     fun afterResolved(previous: AccessState?, resolved: AccessState): AccessState =
-        if (previous.isPrivileged() && resolved == AccessState.NeedsOwnerCode) previous else resolved
+        if (previous != null && previous.isPrivileged() && resolved == AccessState.NeedsOwnerCode) previous else resolved
 
     data class Failure(val access: AccessState, val error: String?)
 
     /** فشل التحقّق (شبكة/مهلة): من في اللوحة يبقى فيها بلا رسالة، وغيره يرى الخطأ. */
     fun afterFailure(previous: AccessState?, message: String): Failure =
-        if (previous.isPrivileged()) {
-            Failure(previous!!, null)
+        if (previous != null && previous.isPrivileged()) {
+            Failure(previous, null)
         } else {
             Failure(previous ?: AccessState.SignedOut, message)
         }
