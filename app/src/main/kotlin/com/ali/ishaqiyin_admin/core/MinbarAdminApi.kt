@@ -93,11 +93,6 @@ object MinbarAdminApi {
             if (body != null) connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val text = readBody(connection)
-            if (code == 401 && bearerOverride == null && authorization?.startsWith("Bearer ms_") == true) {
-                // الخادم أبطل الجلسة (طرد/حظر/خروج من جهاز آخر) — تُمسح فتعود
-                // البوّابة إلى مسار Firebase/Google القائم بدل 401 أبديّة.
-                com.ali.ishaqiyin_admin.data.AdminSession.clear()
-            }
             if (code !in 200..299) throw ApiException(code, arabicError(code, text))
             if (text.isBlank()) JSONObject() else JSONObject(text)
         } finally {
