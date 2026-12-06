@@ -19,7 +19,7 @@ data class AdminAlert(
     val excludeEmail: String,
     val title: String,
     val body: String,
-    val type: String, // submission | transcript | support | owner_code | ...
+    val type: String, // suspicious_lesson | owner_code | featured_expiring | ...
     val refId: String,
     val createdAtMs: Long,
     val readBy: List<String>,

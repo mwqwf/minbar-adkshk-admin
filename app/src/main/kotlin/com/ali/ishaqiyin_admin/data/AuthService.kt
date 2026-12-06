@@ -302,12 +302,15 @@ object AuthService {
         // يُلغى، فيُطلق في نطاقٍ خلفيّ ويُنتظر ستّ ثوانٍ على الأكثر.
         val unregister = backgroundScope.launch { runCatching { AdminNotificationService.unregisterCurrentDevice() } }
         withTimeoutOrNull(6_000L) { unregister.join() }
-        runCatching { AdminSession.signOut() }
+        // ⚠️ الترتيب مقصود: مسح اعتماد Google وFirebase **قبل** مسح جلسة منبر، لأن
+        // مسح الجلسة يوقد إعادة التحقق فوراً، وبقاء أيٍّ منهما كان يعيد إصدار جلسة
+        // صامتة فيعود المشرف داخل اللوحة بعد أن ضغط «تسجيل الخروج».
         runCatching {
             CredentialManager.create(context)
                 .clearCredentialState(ClearCredentialStateRequest())
         }
         auth.signOut()
+        runCatching { AdminSession.signOut() }
     }
 
     private fun authMessage(code: String): String = when (code) {
